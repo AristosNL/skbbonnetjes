@@ -62,16 +62,20 @@ export default function BonnenView() {
     if (q.trim()) { const s = q.toLowerCase(); r = r.filter((x) => x.leverancier.toLowerCase().includes(s) || x.categorie.toLowerCase().includes(s)); }
 
     const dir = sort.dir === 'asc' ? 1 : -1;
-    r.sort((a, b) => {
-      let av, bv;
+    const NEG = Number.NEGATIVE_INFINITY;
+    const sortVal = (x) => {
       if (sort.key === 'datum') {
-        const A = parseDatum(a.datum), B = parseDatum(b.datum);
-        av = A.y * 10000 + A.m * 100 + A.d; bv = B.y * 10000 + B.m * 100 + B.d;
-      } else if (['excl', 'btw', 'incl'].includes(sort.key)) {
-        av = a[sort.key]; bv = b[sort.key];
-      } else {
-        av = String(a[sort.key] || '').toLowerCase(); bv = String(b[sort.key] || '').toLowerCase();
+        const D = parseDatum(x.datum);
+        return (Number.isFinite(D.y) && Number.isFinite(D.m) && Number.isFinite(D.d)) ? D.y * 10000 + D.m * 100 + D.d : NEG;
       }
+      if (['excl', 'btw', 'incl'].includes(sort.key)) {
+        const n = Number(x[sort.key]);
+        return Number.isFinite(n) ? n : NEG;
+      }
+      return String(x[sort.key] || '').toLowerCase();
+    };
+    r.sort((a, b) => {
+      const av = sortVal(a), bv = sortVal(b);
       if (av < bv) return -1 * dir;
       if (av > bv) return 1 * dir;
       return 0;

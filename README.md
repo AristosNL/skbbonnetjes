@@ -6,7 +6,8 @@ Foto van een bon → Claude leest leverancier, datum, btw en categorie uit → a
 
 | Bestand | Rol |
 |---|---|
-| `src/ReceiptScanner.jsx` | Frontend: foto → review → opslaan |
+| `src/views/*.jsx` | Scannen, Overzicht, Bonnetjes, Export (incl. declaratie-zip), Beheer |
+| `netlify/functions/declaration.js` | Declaratiepakket per categorie + jaar |
 | `netlify/functions/extract-receipt.js` | Bon uitlezen (Claude vision) |
 | `netlify/functions/save-receipt.js` | Naar Drive + Sheet |
 | `netlify/functions/export-xlsx.js` | Jaarexport `.xlsx` |
@@ -28,6 +29,8 @@ Foto van een bon → Claude leest leverancier, datum, btw en categorie uit → a
 | `/extract-receipt` | POST | `{image_base64, media_type}` → gevalideerde bon-JSON (401 zonder cookie) |
 | `/save-receipt` | POST | `{data, image_base64, media_type}` → `{bon_link, sheet_id}` (401 zonder cookie) |
 | `/export-xlsx?year=2026` | GET | → `.xlsx`-download (401 zonder cookie) |
+| `/declaration?year=2026&categorie=…` | GET | → genummerd overzicht + Excel (base64) voor één categorie |
+| `/declaration?fileId=…` | GET | → één bon (base64); de browser bouwt hiermee de declaratie-zip |
 
 ## Env-vars (Netlify)
 

@@ -95,4 +95,43 @@ function buildWorkbook(rows, year) {
   return wb;
 }
 
-module.exports = { buildWorkbook };
+// Declaratie-overzicht voor één categorie + jaar.
+// items = [{ nr, datum, leverancier, excl, btw, incl, bestand }]  (al genummerd en gesorteerd)
+function buildDeclarationWorkbook(items, year, categorie) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Bonnen-app';
+  const ws = wb.addWorksheet('Declaratie');
+
+  ws.getCell('A1').value = `Declaratie ${categorie} ${year}`;
+  ws.getCell('A1').font = { ...FONT, bold: true, size: 12 };
+  ws.getCell('A2').value = `${items.length} bonnen — elke bon staat als los bestand in de map "bonnen", met hetzelfde nummer.`;
+  ws.getCell('A2').font = { ...FONT, italic: true, color: { argb: 'FF666666' } };
+
+  const H = 4;
+  const cols = [['Nr', 6], ['Datum', 12], ['Leverancier', 32], ['Excl. btw', 13], ['Btw', 11], ['Incl. btw', 13], ['Bestand', 46]];
+  cols.forEach(([, w], i) => { ws.getColumn(i + 1).width = w; });
+  ws.getRow(H).values = cols.map(([h]) => h);
+  styleHeader(ws.getRow(H));
+
+  items.forEach((it, i) => {
+    const r = H + 1 + i;
+    ws.getRow(r).values = [it.nr, it.datum, it.leverancier, num(it.excl), num(it.btw), num(it.incl), it.bestand || '(geen bestand)'];
+    ws.getRow(r).font = FONT;
+    ['D', 'E', 'F'].forEach((c) => money(ws, `${c}${r}`));
+  });
+
+  const first = H + 1;
+  const last = H + items.length;
+  const T = last + 1;
+  ws.getCell(`C${T}`).value = 'Totaal';
+  ['D', 'E', 'F'].forEach((c) => {
+    ws.getCell(`${c}${T}`).value = items.length ? { formula: `SUM(${c}${first}:${c}${last})` } : 0;
+    money(ws, `${c}${T}`);
+  });
+  ws.getRow(T).font = { ...FONT, bold: true };
+  ws.getRow(T).eachCell((c) => { c.border = { top: { style: 'thin' } }; });
+  ws.views = [{ state: 'frozen', ySplit: H }];
+  return wb;
+}
+
+module.exports = { buildWorkbook, buildDeclarationWorkbook };

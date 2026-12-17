@@ -20,6 +20,15 @@ export const resetData = () => post('reset-data', { confirm: 'VERWIJDER' });
 export const deleteReceipt = (datum, leverancier, incl) => post('delete-receipt', { datum, leverancier, incl });
 export const updateReceipt = (match, patch) => post('update-receipt', { match, patch });
 
+async function getJ(path) {
+  const res = await fetch(F(path));
+  const j = await res.json().catch(() => ({ ok: false, error: `Serverfout (${res.status}).` }));
+  if (!j.ok) throw new Error(j.error || 'Er ging iets mis.');
+  return j;
+}
+export const getDeclaration = (year, categorie) => getJ(`declaration?year=${year}&categorie=${encodeURIComponent(categorie)}`);
+export const getDeclarationFile = (fileId) => getJ(`declaration?fileId=${encodeURIComponent(fileId)}`);
+
 let _cache = null;
 export async function getReceipts(force = false) {
   if (force || !_cache) {

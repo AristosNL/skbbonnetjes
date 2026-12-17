@@ -228,3 +228,15 @@ a:hover { text-decoration: underline; }
   .field { flex-wrap: wrap; }
   .field > label { flex-basis: 100%; }
 }
+
+/* ---------- Export ---------- */
+.export-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.export-grid .card + .card { margin-top: 0; }
+.card-title { font-family: var(--font-display); font-size: 19px; font-weight: 600; margin: 0 0 4px; }
+.card-sub { color: var(--muted); font-size: 13.5px; margin: 0 0 16px; line-height: 1.45; }
+.progress { height: 6px; background: var(--sage-50); border-radius: 6px; margin-top: 10px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--sage); border-radius: 6px; transition: width 0.2s; }
+@media (max-width: 820px) { .export-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Versielabel ---------- */
+.version-label { position: fixed; top: 3px; left: 6px; z-index: 50; font-family: var(--font-mono); font-size: 9.5px; color: rgba(160, 168, 160, 0.55); pointer-events: none; user-select: none; }

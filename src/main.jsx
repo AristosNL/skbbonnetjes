@@ -5,6 +5,7 @@ import App from './App.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
+    <div className="version-label">v17122026-1</div>
     <App />
   </StrictMode>,
 );
