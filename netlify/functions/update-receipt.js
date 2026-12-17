@@ -7,7 +7,7 @@
 
 const { clients, ensureSheet, readSheet } = require('./_google');
 const { verify } = require('./_auth');
-const { CATEGORIES } = require('./_receiptConfig');
+const { CATEGORIES, isValidDatum } = require('./_receiptConfig');
 
 const CORS = { 'Content-Type': 'application/json' };
 const reply = (statusCode, obj) => ({ statusCode, headers: CORS, body: JSON.stringify(obj) });
@@ -30,7 +30,11 @@ exports.handler = async (event) => {
     return reply(400, { ok: false, error: 'match (datum, leverancier, incl) is verplicht.' });
   }
   if (!patch || !Object.keys(patch).length) return reply(400, { ok: false, error: 'patch is leeg.' });
-  if (patch.datum && !/^\d{2}-\d{2}-\d{4}$/.test(patch.datum)) return reply(400, { ok: false, error: 'datum moet DD-MM-JJJJ zijn.' });
+  if ('datum' in patch && !isValidDatum(patch.datum)) return reply(400, { ok: false, error: 'Ongeldige datum — gebruik DD-MM-JJJJ (een bestaande dag).' });
+  if ('leverancier' in patch && !String(patch.leverancier || '').trim()) return reply(400, { ok: false, error: 'Leverancier mag niet leeg zijn.' });
+  for (const f of ['excl', 'btw', 'incl']) {
+    if (f in patch && !Number.isFinite(Number(patch[f]))) return reply(400, { ok: false, error: `Ongeldig bedrag voor ${f}.` });
+  }
   if (patch.categorie && !Object.prototype.hasOwnProperty.call(CATEGORIES, patch.categorie)) return reply(400, { ok: false, error: 'Onbekende categorie.' });
   if (!process.env.GOOGLE_REFRESH_TOKEN) return reply(500, { ok: false, error: 'Google-credentials niet geconfigureerd.' });
 
@@ -42,6 +46,13 @@ exports.handler = async (event) => {
     const target = key(match.datum, match.leverancier, match.incl);
     const idx = rows.findIndex((r) => r[0] && key(r[0], r[1], r[5]) === target);
     if (idx === -1) return reply(404, { ok: false, error: 'Bon niet gevonden (mogelijk gewijzigd of verwijderd — herlaad de lijst).' });
+
+    // Geen wijziging toestaan die een tweelingbon oplevert (match/delete werken op deze sleutel).
+    const cur = rows[idx];
+    const nk = key(patch.datum ?? cur[0], patch.leverancier ?? cur[1], patch.incl ?? cur[5]);
+    if (nk !== target && rows.some((r, j) => j !== idx && r[0] && key(r[0], r[1], r[5]) === nk)) {
+      return reply(409, { ok: false, error: 'Er bestaat al een bon met deze datum, leverancier en bedrag.' });
+    }
 
     const rowNum = idx + 2; // header + 1-indexed
     const data = [];

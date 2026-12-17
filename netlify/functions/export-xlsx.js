@@ -16,6 +16,7 @@ exports.handler = async (event) => {
   }
 
   const year = String(event.queryStringParameters?.year || new Date().getFullYear());
+  if (!/^\d{4}$/.test(year)) return { statusCode: 400, body: 'Ongeldig jaar.' };
 
   try {
     const { drive, sheets } = clients();

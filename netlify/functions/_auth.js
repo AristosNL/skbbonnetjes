@@ -12,7 +12,8 @@ function parseCookies(str) {
   (str || '').split(';').forEach((p) => {
     const idx = p.indexOf('=');
     if (idx === -1) return;
-    out[p.slice(0, idx).trim()] = decodeURIComponent(p.slice(idx + 1).trim());
+    const raw = p.slice(idx + 1).trim();
+    try { out[p.slice(0, idx).trim()] = decodeURIComponent(raw); } catch { out[p.slice(0, idx).trim()] = raw; }
   });
   return out;
 }

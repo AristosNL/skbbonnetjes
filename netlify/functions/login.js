@@ -1,7 +1,15 @@
 // login.js
 // POST { password } -> zet http-only cookie bij match met APP_PASSWORD.
 
+const crypto = require('crypto');
 const { sign, setCookieHeader } = require('./_auth');
+
+// Vergelijk via hashes: constante tijd, ongeacht lengte van de invoer.
+const sameSecret = (a, b) => crypto.timingSafeEqual(
+  crypto.createHash('sha256').update(String(a)).digest(),
+  crypto.createHash('sha256').update(String(b)).digest(),
+);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const CORS = { 'Content-Type': 'application/json' };
 const reply = (statusCode, obj, extraHeaders = {}) => ({ statusCode, headers: { ...CORS, ...extraHeaders }, body: JSON.stringify(obj) });
@@ -17,7 +25,8 @@ exports.handler = async (event) => {
   try { body = JSON.parse(event.body || '{}'); }
   catch { return reply(400, { ok: false, error: 'Ongeldige JSON.' }); }
 
-  if (body.password !== process.env.APP_PASSWORD) {
+  if (typeof body.password !== 'string' || !sameSecret(body.password, process.env.APP_PASSWORD)) {
+    await sleep(1000); // remt raden af
     return reply(401, { ok: false, error: 'Onjuist wachtwoord.' });
   }
 

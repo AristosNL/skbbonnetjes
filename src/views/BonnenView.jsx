@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Icon from '../lib/icons.jsx';
-import { getReceipts, fmtEur, MONTHS, parseDatum, deleteReceipt, updateReceipt, invalidateReceipts, CATEGORIES } from '../lib/api.js';
+import { getReceipts, fmtEur, MONTHS, parseDatum, isValidDatum, deleteReceipt, updateReceipt, invalidateReceipts, CATEGORIES } from '../lib/api.js';
 
-const rowKey = (x) => `${x.datum}|${x.leverancier}|${x.incl}`;
-const DATUM_RE = /^\d{2}-\d{2}-\d{4}$/;
+// Vaste id per rij (volgorde in de Sheet bij het laden). Niet de inhoud als sleutel:
+// die verandert bij bewerken, waardoor terugdraaien/blokkeren de rij kwijtraakte.
+const rowKey = (x) => x._id;
+const DATUM_RE = { test: isValidDatum };
 
 export default function BonnenView() {
   const [receipts, setReceipts] = useState(null);
@@ -15,7 +17,9 @@ export default function BonnenView() {
   const [busyKey, setBusyKey] = useState(null);
   const [sort, setSort] = useState({ key: 'datum', dir: 'desc' });
 
-  useEffect(() => { getReceipts().then(setReceipts).catch((e) => setError(e.message)); }, []);
+  useEffect(() => {
+    getReceipts().then((r) => setReceipts(r.map((x, i) => ({ ...x, _id: i })))).catch((e) => setError(e.message));
+  }, []);
 
   const years = useMemo(
     () => (receipts ? [...new Set(receipts.map((x) => parseDatum(x.datum).y).filter(Boolean))].sort((a, b) => b - a) : []),
@@ -180,14 +184,20 @@ export default function BonnenView() {
 function EditableText({ value, onSave, disabled, pattern }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(value);
+  const [invalid, setInvalid] = useState(false);
   useEffect(() => { setVal(value); }, [value]);
 
-  const commit = () => {
-    setEditing(false);
-    if (val === value) return;
-    if (pattern && !pattern.test(val)) { setVal(value); return; }
-    if (!val.trim()) { setVal(value); return; }
-    onSave(val.trim());
+  const cancel = () => { setVal(value); setInvalid(false); setEditing(false); };
+  // fromEnter: bij Enter blijft een ongeldige invoer open (rood); bij wegklikken terug naar oud.
+  const commit = (fromEnter) => {
+    const v = String(val).trim();
+    if (v === value) { cancel(); return; }
+    if (!v || (pattern && !pattern.test(v))) {
+      if (fromEnter) { setInvalid(true); return; }
+      cancel(); return;
+    }
+    setInvalid(false); setEditing(false);
+    onSave(v);
   };
 
   if (!editing) {
@@ -195,10 +205,11 @@ function EditableText({ value, onSave, disabled, pattern }) {
   }
   return (
     <input
-      className="input" style={{ padding: '4px 6px', fontSize: 13.5, width: pattern ? 100 : 160 }}
-      autoFocus value={val} onChange={(e) => setVal(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { setVal(value); setEditing(false); } }}
+      className="input" style={{ padding: '4px 6px', fontSize: 13.5, width: pattern ? 110 : 160, ...(invalid ? { borderColor: 'var(--red-ink)', boxShadow: '0 0 0 3px rgba(138,44,26,0.15)' } : {}) }}
+      title={invalid ? (pattern ? 'Ongeldige datum — gebruik DD-MM-JJJJ (een bestaande dag)' : 'Mag niet leeg zijn') : ''}
+      autoFocus value={val} onChange={(e) => { setVal(e.target.value); setInvalid(false); }}
+      onBlur={() => commit(false)}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit(true); if (e.key === 'Escape') cancel(); }}
     />
   );
 }

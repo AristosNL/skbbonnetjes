@@ -109,14 +109,17 @@ async function resetAll(drive) {
   return { folders, sheets: sheetsN };
 }
 
-// Verwijdert rij `rowNumber` (1-indexed, sheet-rijnummer incl. header) uit tabblad 0.
+// Verwijdert rij `rowNumber` (1-indexed, incl. header) uit het EERSTE tabblad —
+// hetzelfde tabblad dat readSheet/appendRow gebruiken (niet blind tabblad-id 0).
 async function deleteRow(sheets, sheetId, rowNumber) {
+  const meta = await sheets.spreadsheets.get({ spreadsheetId: sheetId, fields: 'sheets.properties(sheetId,index)' });
+  const first = meta.data.sheets.map((x) => x.properties).sort((a, b) => a.index - b.index)[0];
   await sheets.spreadsheets.batchUpdate({
     spreadsheetId: sheetId,
     requestBody: {
       requests: [{
         deleteDimension: {
-          range: { sheetId: 0, dimension: 'ROWS', startIndex: rowNumber - 1, endIndex: rowNumber },
+          range: { sheetId: first.sheetId, dimension: 'ROWS', startIndex: rowNumber - 1, endIndex: rowNumber },
         },
       }],
     },

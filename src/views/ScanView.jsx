@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback } from 'react';
 import Icon from '../lib/icons.jsx';
 import {
   extractReceipt, saveReceipt, invalidateReceipts,
-  filePayload, fmtEur, CATEGORIES, btwAftrekbaar,
+  filePayload, fmtEur, CATEGORIES, btwAftrekbaar, isValidDatum,
 } from '../lib/api.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -10,7 +10,7 @@ const TOL = 0.02;
 
 function validate(d, incl) {
   const issues = [];
-  if (!/^\d{2}-\d{2}-\d{4}$/.test(d.datum || '')) issues.push('datum als DD-MM-JJJJ');
+  if (!isValidDatum(d.datum)) issues.push('datum onleesbaar — vul DD-MM-JJJJ in');
   if (!Object.prototype.hasOwnProperty.call(CATEGORIES, d.categorie)) issues.push('kies een categorie');
   const g = r2((d.btw_regels || []).reduce((a, x) => a + (Number(x.grondslag) || 0), 0));
   const b = r2((d.btw_regels || []).reduce((a, x) => a + (Number(x.btw) || 0), 0));
@@ -61,10 +61,11 @@ function Single() {
   const onFile = useCallback(async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setError(''); setResult(null);
-    const pic = await filePayload(file);
-    setImg(pic); setPhase('extracting');
+    e.target.value = ''; // zelfde bestand opnieuw kiezen moet ook werken
+    setError(''); setResult(null); setPhase('extracting');
     try {
+      const pic = await filePayload(file);
+      setImg(pic);
       const { data } = await extractReceipt(pic.image_base64, pic.media_type);
       setForm({ ...data, btw_regels: data.btw_regels?.length ? data.btw_regels : [{ tarief: 21, grondslag: 0, btw: 0 }] });
       setIncl(data.bedrag_incl_btw ?? '');
@@ -97,7 +98,7 @@ function Single() {
             {phase === 'extracting' ? 'Uitlezen…' : 'Bon kiezen'}
             <input type="file" accept="image/*,application/pdf" capture="environment" onChange={onFile} disabled={phase === 'extracting'} style={{ display: 'none' }} />
           </label>
-          <p className="page-sub" style={{ marginTop: 14 }}>JPEG, PNG of WebP</p>
+          <p className="page-sub" style={{ marginTop: 14 }}>Foto (JPEG, PNG, WebP) of PDF tot 4 MB</p>
         </div>
       )}
 
@@ -145,7 +146,7 @@ function Single() {
           </div>
 
           <div style={{ marginTop: 18, display: 'flex', gap: 8 }}>
-            <button className="btn" onClick={save} disabled={phase === 'saving'}>{phase === 'saving' ? 'Opslaan…' : 'Opslaan in Drive'}</button>
+            <button className="btn" onClick={save} disabled={phase === 'saving' || !isValidDatum(form.datum)} title={isValidDatum(form.datum) ? '' : 'Vul eerst een geldige datum in'}>{phase === 'saving' ? 'Opslaan…' : 'Opslaan in Drive'}</button>
             <button className="btn-ghost" onClick={reset}>Annuleren</button>
           </div>
         </div>
@@ -245,6 +246,7 @@ function Batch() {
                         : r.status === 'opgeslagen' && r.link
                           ? <a className={`badge ${cls}`} href={r.link} target="_blank" rel="noreferrer">{txt}</a>
                           : <span className={`badge ${cls}`} title={r.error || ''}>{txt}</span>}
+                      {r.error && r.status !== 'duplicaat' && <div style={{ fontSize: 11.5, color: 'var(--red-ink)', marginTop: 3, whiteSpace: 'normal', maxWidth: 240 }}>{r.error}</div>}
                     </td>
                   </tr>
                 );

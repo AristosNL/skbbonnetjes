@@ -1,13 +1,28 @@
 // api.js — fetch-helpers + kleine cache voor de bonnenlijst.
 const F = (p) => `/.netlify/functions/${p}`;
 
+// Leest een functie-antwoord. Netlify geeft bij een timeout of te groot verzoek
+// geen JSON terug; dat vertalen we naar een begrijpelijke melding.
+async function parse(res, path) {
+  const j = await res.json().catch(() => null);
+  if (res.status === 401 && path !== 'login') {
+    window.location.reload(); // sessie verlopen -> terug naar inlogscherm
+    throw new Error('Sessie verlopen — log opnieuw in.');
+  }
+  if (!j) {
+    if (res.status === 413) throw new Error('Bestand te groot om te verwerken.');
+    if (res.status === 502 || res.status === 504) throw new Error('De server reageerde niet op tijd. Probeer het nog eens.');
+    throw new Error(`Serverfout (${res.status}).`);
+  }
+  if (!j.ok) { const e = new Error(j.error || 'Er ging iets mis.'); e.duplicate = !!j.duplicate; throw e; }
+  return j;
+}
+
 async function post(path, body) {
   const res = await fetch(F(path), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  const j = await res.json();
-  if (!j.ok) { const e = new Error(j.error || 'Er ging iets mis.'); e.duplicate = !!j.duplicate; throw e; }
-  return j;
+  return parse(res, path);
 }
 
 export const extractReceipt = (image_base64, media_type) => post('extract-receipt', { image_base64, media_type });
@@ -21,10 +36,7 @@ export const deleteReceipt = (datum, leverancier, incl) => post('delete-receipt'
 export const updateReceipt = (match, patch) => post('update-receipt', { match, patch });
 
 async function getJ(path) {
-  const res = await fetch(F(path));
-  const j = await res.json().catch(() => ({ ok: false, error: `Serverfout (${res.status}).` }));
-  if (!j.ok) throw new Error(j.error || 'Er ging iets mis.');
-  return j;
+  return parse(await fetch(F(path)), path);
 }
 export const getDeclaration = (year, categorie) => getJ(`declaration?year=${year}&categorie=${encodeURIComponent(categorie)}`);
 export const getDeclarationFile = (fileId) => getJ(`declaration?fileId=${encodeURIComponent(fileId)}`);
@@ -32,11 +44,9 @@ export const getDeclarationFile = (fileId) => getJ(`declaration?fileId=${encodeU
 let _cache = null;
 export async function getReceipts(force = false) {
   if (force || !_cache) {
-    _cache = fetch(F('list-receipts')).then((r) => r.json());
+    _cache = getJ('list-receipts');
   }
-  const j = await _cache;
-  if (!j.ok) { _cache = null; throw new Error(j.error || 'Ophalen mislukt.'); }
-  return j.receipts;
+  try { return (await _cache).receipts; } catch (e) { _cache = null; throw e; }
 }
 export function invalidateReceipts() { _cache = null; }
 
@@ -45,6 +55,15 @@ export const fmtEur = (n) => (Number(n) || 0).toLocaleString('nl-NL', { style: '
 export const MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 export const MONTHS_SHORT = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 export const parseDatum = (s) => { const [d, m, y] = String(s || '').split('-'); return { d: +d, m: +m, y: +y }; };
+// Zelfde regel als de server: echte kalenderdag, jaar 2000 t/m volgend jaar.
+export function isValidDatum(s) {
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(s || '').trim());
+  if (!m) return false;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  const ok = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  return ok && y >= 2000 && y <= new Date().getUTCFullYear() + 1;
+}
 
 export async function toResizedBase64(file, max = 1600, quality = 0.8) {
   const img = await createImageBitmap(file);
@@ -65,8 +84,11 @@ export async function toResizedBase64(file, max = 1600, quality = 0.8) {
 const isPdf = (file) => file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
 // Afbeeldingen worden verkleind; PDF's gaan ongewijzigd als document mee.
+const MAX_PDF = 4 * 1024 * 1024; // base64 + JSON moet onder de 6 MB-limiet van Netlify blijven
+
 export async function filePayload(file) {
   if (isPdf(file)) {
+    if (file.size > MAX_PDF) throw new Error(`PDF is ${(file.size / 1048576).toFixed(1)} MB — maximaal 4 MB. Verklein of splits het bestand.`);
     const b64 = await new Promise((r) => {
       const fr = new FileReader();
       fr.onload = () => r(fr.result.split(',')[1]);

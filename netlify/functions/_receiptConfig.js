@@ -1,6 +1,5 @@
 // _receiptConfig.js
-// Gedeelde configuratie voor bon-extractie. Underscore-prefix => wordt door
-// Netlify NIET als eigen function gedeployed, alleen geïmporteerd.
+// Gedeelde configuratie voor bon-extractie (helper, geen endpoint: exporteert geen handler).
 
 // Deze bv verricht btw-vrijgestelde (medische) prestaties: voorbelasting is
 // niet aftrekbaar, de btw is kostprijsverhogend. Zet op true als het ooit een
@@ -82,13 +81,23 @@ const RECEIPT_TOOL = {
 };
 
 // --- Validatie: rekenkundige controle => needs_review ---
+// Echte kalenderdatum (geen 31-02 of maand 13) in een plausibel bereik.
+function isValidDatum(s) {
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(s || '').trim());
+  if (!m) return false;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  const ok = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  return ok && y >= 2000 && y <= new Date().getUTCFullYear() + 1;
+}
+
 const TOL = 0.02; // tolerantie in euro's voor afrondingsverschillen
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 function validate(d) {
   const issues = [];
 
-  if (!/^\d{2}-\d{2}-\d{4}$/.test(d.datum || '')) issues.push('datumformaat onjuist');
+  if (!isValidDatum(d.datum)) issues.push('datum onleesbaar of ongeldig');
   if (!CATEGORIES[d.categorie]) issues.push('categorie buiten lijst');
 
   const regels = Array.isArray(d.btw_regels) ? d.btw_regels : [];
@@ -119,4 +128,4 @@ function enrich(d) {
   };
 }
 
-module.exports = { CATEGORIES, SYSTEM_PROMPT, RECEIPT_TOOL, validate, enrich, VAT_DEDUCTIBLE };
+module.exports = { CATEGORIES, SYSTEM_PROMPT, RECEIPT_TOOL, validate, enrich, isValidDatum, VAT_DEDUCTIBLE };

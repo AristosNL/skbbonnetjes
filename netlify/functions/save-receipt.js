@@ -5,6 +5,7 @@
 
 const { clients, ensureFolderPath, uploadImage, ensureSheet, appendRow, readSheet } = require('./_google');
 const { verify } = require('./_auth');
+const { isValidDatum } = require('./_receiptConfig');
 
 const CORS = {
   'Access-Control-Allow-Origin': '*', // in productie: eigen domein
@@ -31,6 +32,12 @@ exports.handler = async (event) => {
   const { data, image_base64, media_type } = body;
   if (!data || !image_base64 || !media_type) {
     return reply(400, { ok: false, error: 'data, image_base64 en media_type zijn verplicht.' });
+  }
+  if (!isValidDatum(data.datum)) {
+    return reply(400, { ok: false, error: `Datum "${data.datum}" is onleesbaar of ongeldig — vul de juiste datum (DD-MM-JJJJ) in via "Eén bon".` });
+  }
+  if (!String(data.leverancier || '').trim() || !Number.isFinite(Number(data.bedrag_incl_btw))) {
+    return reply(400, { ok: false, error: 'Leverancier of bedrag ontbreekt.' });
   }
   if (!process.env.GOOGLE_REFRESH_TOKEN) {
     return reply(500, { ok: false, error: 'Google-credentials niet geconfigureerd.' });
@@ -66,7 +73,7 @@ exports.handler = async (event) => {
       AFTREK_TXT[String(data.btw_aftrekbaar)] ?? '',
       data.needs_review ? 'JA' : '',
       file.webViewLink,
-      new Date().toISOString().slice(0, 19).replace('T', ' '),
+      new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Amsterdam' }), // JJJJ-MM-DD uu:mm:ss, NL-tijd
     ];
     await appendRow(sheets, sheetId, row);
 
